@@ -34,19 +34,53 @@ define memory mem with size = 4G;
 define region ROM = mem:[from ROM_APPLI_ADDRESS size ROM_APPLI_SIZE];
 define region RAM = mem:[from RAM_APPLI_ADDRESS size RAM_APPLI_SIZE];
 define region MCUBOOT_SHARED_REGION = mem:[from MCUBOOT_SHARED_RAM_ADDRESS size MCUBOOT_SHARED_RAM_SIZE];
+define region VECTORS_RAM = mem:[from 0x30014000 size 0x400];
+define region HANDLER_RAM = mem:[from 0x30014400 size 0x3C00];
+define region PRESERVED_REGION = mem:[from 0x30018000 size 0x1000];
+define region PRESERVED_LED_TIMER_PERIOD_REGION = mem:[from 0x30018004 size 4];
+define region PRESERVED_LED_TIMER_TICKS_PER_MS_REGION = mem:[from 0x30018008 size 4];
+define region PRESERVED_LED_TIMER_TOGGLES_REGION = mem:[from 0x3001800C size 4];
 
 define block CSTACK    with alignment = 8, size = __ICFEDIT_size_cstack__   { };
 define block HEAP      with alignment = 8, size = __ICFEDIT_size_heap__     { };
 define block MCUBOOT_SHARED_RAM_BLOCK with alignment = 8, size = MCUBOOT_SHARED_RAM_SIZE { };
+define block RW_VECTORS with alignment = 512, size = 0x400 { };
+define block INTVEC { readonly section .intvec };
+define block SWITCHCODE_RODATA { readonly section .rodata* object switchcode.o };
+define block VERSION { readonly section .version };
+define block SWITCHCODE_TEXT { readonly code section .text* object switchcode.o };
+define block ROM_PREFIX with fixed order {
+  block INTVEC,
+  block SWITCHCODE_RODATA,
+  block VERSION,
+  block SWITCHCODE_TEXT
+};
+define block HANDLERS_RAM { section .handler_code };
+define block HANDLERS_LOAD { readonly section .handler_code_init };
+define block PRESERVED_LED_TIMER_PERIOD { section PRESERVED_LedTimerPeriodMs };
+define block PRESERVED_LED_TIMER_TICKS_PER_MS { section PRESERVED_LedTimerTicksPerMs };
+define block PRESERVED_LED_TIMER_TOGGLES { section PRESERVED_LedTimerTogglesSincePeriodChange };
 
 define block ER_CODE     with alignment = 8 {readonly};
 define block ER_CODE_END with alignment = 32, size = 0 { };
 define block STACKSEAL with alignment = 8, size = 0x8 { };
 
 initialize by copy { readwrite };
+initialize manually { section .handler_code };
 do not initialize  { section .noinit };
+do not initialize  {
+  section PRESERVED_LedTimerPeriodMs,
+  section PRESERVED_LedTimerTicksPerMs,
+  section PRESERVED_LedTimerTogglesSincePeriodChange
+};
 
-place at address mem:__ICFEDIT_intvec_start__ { readonly section .intvec };
+place at start of ROM { block ROM_PREFIX };
+place in ROM { block HANDLERS_LOAD };
+place at start of VECTORS_RAM { block RW_VECTORS };
+place at start of HANDLER_RAM { block HANDLERS_RAM };
+place in PRESERVED_LED_TIMER_PERIOD_REGION { block PRESERVED_LED_TIMER_PERIOD };
+place in PRESERVED_LED_TIMER_TICKS_PER_MS_REGION { block PRESERVED_LED_TIMER_TICKS_PER_MS };
+place in PRESERVED_LED_TIMER_TOGGLES_REGION { block PRESERVED_LED_TIMER_TOGGLES };
 
 place in ROM      { block ER_CODE , last block ER_CODE_END,};
 
@@ -58,3 +92,6 @@ place in RAM {
 };
 
 place at start of MCUBOOT_SHARED_REGION { block MCUBOOT_SHARED_RAM_BLOCK };
+
+define exported symbol Image$$RW_VECTORS$$Base = start(VECTORS_RAM);
+define exported symbol Image$$RW_HANDLERS$$Base = start(HANDLER_RAM);

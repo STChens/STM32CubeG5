@@ -457,6 +457,9 @@ __WEAK __NO_RETURN void Reset_Handler(void)
   * @param  None
   * @retval None
   */
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".handler_code")))
+#endif
 __WEAK void HardFault_Handler(void)
 {
   while (1);
@@ -468,6 +471,9 @@ __WEAK void HardFault_Handler(void)
   * @param  None
   * @retval None
   */
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".handler_code")))
+#endif
 void Default_IRQHandler(void)
 {
   Default_IRQHandler_Hook();
@@ -479,6 +485,9 @@ void Default_IRQHandler(void)
   * @param  None
   * @retval None
   */
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".handler_code")))
+#endif
 __WEAK void Default_IRQHandler_Hook(void)
 {
   while (1);

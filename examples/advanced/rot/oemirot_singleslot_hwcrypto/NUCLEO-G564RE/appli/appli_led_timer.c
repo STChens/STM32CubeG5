@@ -31,16 +31,20 @@
 #define LED_TIMER_TOGGLES_AT_START   4U
 #define LED_TIMER_TOGGLES_PER_STEP   4U
 
-static volatile uint32_t timer_period_ms = LED_TIMER_INITIAL_PERIOD_MS;
-static uint32_t timer_ticks_per_ms;
-static uint8_t toggles_since_period_change;
+#include "preserved.h"
+
+#if defined(APP_LIVE_UPDATE)
+#define HANDLER_CODE __attribute__((section(".handler_code")))
+#else
+#define HANDLER_CODE
+#endif
 
 void TIM2_IRQHandler(void);
 
-static uint32_t timer_toggle_count_limit(void)
+static HANDLER_CODE uint32_t timer_toggle_count_limit(void)
 {
   return LED_TIMER_TOGGLES_AT_START +
-         (((LED_TIMER_INITIAL_PERIOD_MS - timer_period_ms) / LED_TIMER_PERIOD_STEP_MS) *
+         (((LED_TIMER_INITIAL_PERIOD_MS - LedTimerPeriodMs) / LED_TIMER_PERIOD_STEP_MS) *
           LED_TIMER_TOGGLES_PER_STEP);
 }
 
@@ -82,13 +86,13 @@ system_status_t appli_led_timer_init(void)
     return SYSTEM_CLOCK_ERROR;
   }
 
-  timer_ticks_per_ms = LED_TIMER_TICKS_PER_MS;
-  timer_period_ms = LED_TIMER_INITIAL_PERIOD_MS;
-  toggles_since_period_change = 0U;
+  LedTimerTicksPerMs = LED_TIMER_TICKS_PER_MS;
+  LedTimerPeriodMs = LED_TIMER_INITIAL_PERIOD_MS;
+  LedTimerTogglesSincePeriodChange = 0U;
 
   HAL_RCC_TIM2_Reset();
   LL_TIM_SetPrescaler(TIM2, prescaler);
-  LL_TIM_SetAutoReload(TIM2, (timer_period_ms * timer_ticks_per_ms) - 1U);
+  LL_TIM_SetAutoReload(TIM2, (LedTimerPeriodMs * LedTimerTicksPerMs) - 1U);
   LL_TIM_SetCounter(TIM2, 0U);
   LL_TIM_GenerateEvent_UPDATE(TIM2);
   LL_TIM_ClearFlag_UPDATE(TIM2);
@@ -103,6 +107,9 @@ system_status_t appli_led_timer_init(void)
   return SYSTEM_OK;
 }
 
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".handler_code")))
+#endif
 void TIM2_IRQHandler(void)
 {
   if (LL_TIM_IsActiveFlag_UPDATE(TIM2) != 0U)
@@ -110,20 +117,20 @@ void TIM2_IRQHandler(void)
     LL_TIM_ClearFlag_UPDATE(TIM2);
     LL_GPIO_TogglePin(LED_GPIO_PORT, LED_GPIO_PIN);
 
-    toggles_since_period_change++;
-    if (toggles_since_period_change >= timer_toggle_count_limit())
+    LedTimerTogglesSincePeriodChange++;
+    if (LedTimerTogglesSincePeriodChange >= timer_toggle_count_limit())
     {
-      toggles_since_period_change = 0U;
-      if (timer_period_ms <= LED_TIMER_MIN_PERIOD_MS)
+      LedTimerTogglesSincePeriodChange = 0U;
+      if (LedTimerPeriodMs <= LED_TIMER_MIN_PERIOD_MS)
       {
-        timer_period_ms = LED_TIMER_INITIAL_PERIOD_MS;
+        LedTimerPeriodMs = LED_TIMER_INITIAL_PERIOD_MS;
       }
       else
       {
-        timer_period_ms -= LED_TIMER_PERIOD_STEP_MS;
+        LedTimerPeriodMs -= LED_TIMER_PERIOD_STEP_MS;
       }
 
-      LL_TIM_SetAutoReload(TIM2, (timer_period_ms * timer_ticks_per_ms) - 1U);
+      LL_TIM_SetAutoReload(TIM2, (LedTimerPeriodMs * LedTimerTicksPerMs) - 1U);
     }
   }
 }

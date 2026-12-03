@@ -33,7 +33,11 @@
 /* Private functions prototype------------------------------------------------*/
 /* Exported functions --------------------------------------------------------*/
 
+#if defined(APP_LIVE_UPDATE)  
+system_status_t mx_system_init(uint32_t switched)
+#else
 system_status_t mx_system_init(void)
+#endif
 {
   if (pre_system_init_hook() != SYSTEM_OK)
   {
@@ -79,27 +83,31 @@ system_status_t mx_system_init(void)
     return SYSTEM_STARTUP_ERROR;
   }
 
-  /*
-    Clock system section
-  */
+    /*
+      Clock system section
+    */
 
-  /* Reset of RCC clock configuration to the default reset state */
-  mx_rcc_deinit();
-
-  /* Initialize RCC peripheral */
-  if (mx_rcc_init() != SYSTEM_OK)
+#if defined(APP_LIVE_UPDATE)  
+  if(switched == 1U)
+#endif
   {
-    return SYSTEM_CLOCK_ERROR;
+    /* Reset of RCC clock configuration to the default reset state */
+    mx_rcc_deinit();
+
+    /* Initialize RCC peripheral */
+    if (mx_rcc_init() != SYSTEM_OK)
+    {
+      return SYSTEM_CLOCK_ERROR;
+    }
+
+    /* peripherals clock configuration and activation
+      is centralized: no clock activation/deactivation in pppi_init */
+
+    if (mx_rcc_peripherals_clock_config() != SYSTEM_OK)
+    {
+      return SYSTEM_CLOCK_ERROR;
+    }
   }
-
-  /* peripherals clock configuration and activation
-    is centralized: no clock activation/deactivation in pppi_init */
-
-  if (mx_rcc_peripherals_clock_config() != SYSTEM_OK)
-  {
-    return SYSTEM_CLOCK_ERROR;
-  }
-
   /*
     Peripheral init section
   */
@@ -139,6 +147,9 @@ system_status_t mx_system_init(void)
   *          By default it is generated in HAL.
   *          It must be located into mx_cortex_nvic.c file
   */
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".handler_code")))
+#endif
 void SysTick_Handler(void)
 {
   HAL_IncTick();

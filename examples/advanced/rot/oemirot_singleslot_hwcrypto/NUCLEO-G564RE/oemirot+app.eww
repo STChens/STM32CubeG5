@@ -4,7 +4,10 @@
         <path>$WS_DIR$\ewarm_oemirot\project\oemirot_singleslot_hwcrypto.ewp</path>
     </project>
     <project>
-        <path>$WS_DIR$\ewarm_appli\project\appli_singleslot_hwcrypto.ewp</path>
+        <path>$WS_DIR$\ewarm_appli\project\appli_singleslot_hwcrypto_b0.ewp</path>
+    </project>
+    <project>
+        <path>$WS_DIR$\ewarm_appli\project\appli_singleslot_hwcrypto_b1.ewp</path>
     </project>
     <batchBuild>
         <batchDefinition>

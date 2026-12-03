@@ -28,6 +28,9 @@
 #include <string.h>
 #include <inttypes.h>
 #include "appli_flash_layout.h"
+#if defined(APP_LIVE_UPDATE)
+#include "preserved.h"
+#endif
 
 #if defined MCUBOOT_PRIMARY_ONLY
 #include "bootutil_priv.h"
@@ -85,7 +88,9 @@ const uint32_t MagicTrailerValue[] =
 #if defined MCUBOOT_PRIMARY_ONLY
 static hal_status_t FW_UPDATE_ValidateBankImage(void);
 static void FW_UPDATE_ValidateAndRequestBankSwitch(void);
+#if !defined(APP_LIVE_UPDATE)
 static void FW_UPDATE_Request_BankSwitch(void);
+#endif
 #endif /* MCUBOOT_PRIMARY_ONLY */
 static void FW_UPDATE_Request_AppImage_Install(void);
 #if (DATA_IMAGE_NUMBER == 1)
@@ -160,10 +165,13 @@ void FW_UPDATE_Run(void)
           break;
 #endif /* (INSTALLATION_MODE == INSTALLATION_MODE_SWAP) */
 #endif /* DATA_IMAGE_NUMBER == 1 */
+
+#if !defined(APP_LIVE_UPDATE)          
         case '0' + MENU_NUM_RESET_INSTALLATION:
           printf("  -- Install image : reboot\r\n\n");
           NVIC_SystemReset();
           break;
+#endif          
         case 'x' :
           exit = 1U;
           break;
@@ -335,7 +343,10 @@ static void FW_UPDATE_PrintWelcome(void)
   printf("  Validate data image ----------------------------------- %d\r\n\n", MENU_NUM_VALIDATE_DATA_IMAGE);
 #endif /* (INSTALLATION_MODE == INSTALLATION_MODE_SWAP) */
 #endif /* (DATA_IMAGE_NUMBER == 1) */
+
+#if !defined(APP_LIVE_UPDATE)
   printf("  Reset to trigger installation ------------------------- %d\r\n\n", MENU_NUM_RESET_INSTALLATION);
+#endif
   printf("  Previous menu ----------------------------------------- x\r\n\n");
   printf("  Selection : ");
 }
@@ -364,6 +375,7 @@ uint8_t ImageValidIndex = 0U;
 uint8_t ImageValidStatus[MCUBOOT_IMAGE_NUMBER] = {0U};
 #endif /* MCUBOOT_DOUBLE_SIGN_VERIF */
 
+#if !defined(APP_LIVE_UPDATE)
 /**
   * @brief  Toggle the bank-swap option byte and reset the system.
   * @param  None
@@ -408,6 +420,7 @@ static void FW_UPDATE_Request_BankSwitch(void)
   printf("  -- Bank-swap option byte updated; resetting system\r\n\n");
   NVIC_SystemReset();
 }
+#endif
 
 /**
   * @brief  Validate the firmware in the other bank using MCUboot validation.
@@ -504,7 +517,16 @@ static void FW_UPDATE_ValidateAndRequestBankSwitch(void)
   }
 
   printf("  -- Firmware verified successfully\r\n\n");
+#if defined(APP_LIVE_UPDATE)
+  Switched = 1U;
+  if (SwitchEntry() != HAL_OK)
+  {
+    Switched = 0U;
+    printf("  -- In-memory bank switch failed\r\n\n");
+  }
+#else
   FW_UPDATE_Request_BankSwitch();
+#endif
 }
 #endif /* MCUBOOT_PRIMARY_ONLY */
 

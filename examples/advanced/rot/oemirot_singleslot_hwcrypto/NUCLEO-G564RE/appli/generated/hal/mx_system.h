@@ -35,7 +35,11 @@ extern "C" {
   * @brief  System initialization
   * @retval Status
   */
+#if defined(APP_LIVE_UPDATE)  
+system_status_t mx_system_init(uint32_t switched);
+#else
 system_status_t mx_system_init(void);
+#endif
 
 void SysTick_Handler(void);
 

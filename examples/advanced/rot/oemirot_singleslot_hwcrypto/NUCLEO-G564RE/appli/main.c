@@ -21,9 +21,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <inttypes.h>
+#include <string.h>
 #include "mx_hal_def.h"
 #include "mx_system.h"
 #include "main.h"
+#include "system_stm32g5xx.h"
 #include "com.h"
 #include "common.h"
 #include "data.h"
@@ -33,9 +35,39 @@
 #include "appli_flash_layout.h"
 #include "low_level_rng.h"
 #include "appli_led_timer.h"
+#if defined(APP_LIVE_UPDATE)
+#include "preserved.h"
+#include "mx_icache.h"
+#include "mx_usart2.h"
+#include "stm32g5xx.h"
+#include "stm32g5xx_hal_flash_itf.h"
+#endif
 
 extern ARM_DRIVER_FLASH FLASH_PRIMARY_DEV_NAME;
 extern ARM_DRIVER_FLASH FLASH_SECONDARY_DEV_NAME;
+
+#if defined(APP_LIVE_UPDATE)
+__attribute__((section(".version"), used)) const uint32_t Version = APP_VERSION;
+
+extern char HANDLERS_LOAD$$Base;
+extern char HANDLERS_LOAD$$Limit;
+extern char INTVEC$$Base;
+extern char INTVEC$$Limit;
+extern char Image$$RW_HANDLERS$$Base;
+extern char Image$$RW_VECTORS$$Base;
+
+static void LoadHandlers(void)
+{
+  size_t size = (size_t)((uintptr_t)&HANDLERS_LOAD$$Limit - (uintptr_t)&HANDLERS_LOAD$$Base);
+  memcpy(&Image$$RW_HANDLERS$$Base, &HANDLERS_LOAD$$Base, size);
+}
+
+static void LoadVectors(void)
+{
+  size_t size = (size_t)(&INTVEC$$Limit - &INTVEC$$Base);
+  memcpy(&Image$$RW_VECTORS$$Base, &INTVEC$$Base, size);
+}
+#endif
 
 /* Private includes ----------------------------------------------------------*/
 /* Private typedef -----------------------------------------------------------*/
@@ -117,7 +149,91 @@ void SECURITY_EnableCryptoClocks(void)
   */
 int main(void)
 {
+  /* Set example to const : this const changes in binary without rebuild */
+  pUserAppId = (uint8_t *)&UserAppId;
   
+#if defined(APP_LIVE_UPDATE)
+  extern uint32_t __INITIAL_SP;
+  extern uint32_t __STACK_LIMIT;
+#if defined (__ARM_FEATURE_CMSE) && (__ARM_FEATURE_CMSE == 3U)
+  extern uint64_t __STACK_SEAL;
+#endif /* __ARM_FEATURE_CMSE */
+
+  if (Switched == 1U)
+  {
+    __set_PSP((uint32_t)(&__INITIAL_SP));
+    __set_MSP((uint32_t)(&__INITIAL_SP));
+
+    __set_MSPLIM((uint32_t)(&__STACK_LIMIT));
+    __set_PSPLIM((uint32_t)(&__STACK_LIMIT));
+  
+#if defined (__ARM_FEATURE_CMSE) && (__ARM_FEATURE_CMSE == 3U)
+    __TZ_set_STACKSEAL_S((uint32_t *)(&__STACK_SEAL));
+#endif /* __ARM_FEATURE_CMSE */
+  
+    if (HAL_FLASH_ITF_EnablePrefetch(HAL_FLASH) != HAL_OK)
+    {
+      __enable_irq();
+      return (-1);
+    }
+    STM32_SET_BIT(ICACHE->CR, ICACHE_CR_EN);
+    SystemCoreClockUpdate();
+    __enable_irq();
+    if (mx_system_init(Switched) != SYSTEM_OK)
+    {
+      return (-1);
+    }
+    
+    Switched = 0U;
+    
+    /* Initialize basic_stdio separately, but after system init. */
+    mx_basic_stdio_init();
+    printf("App start from live update bank swap!\r\n");
+    
+    /* do not start the timer for led toggle if the system is started from bank swap 
+     * timer should contiue to run after irq is enabled
+     */    
+  }
+  else
+  {
+    LoadHandlers();
+    LoadVectors();
+    SCB->VTOR = (uint32_t)&Image$$RW_VECTORS$$Base;
+    
+    /**
+      * When OEMIROT_FAST_WAKE_UP is enabled, the OEMiRoT relies on the hardware SBF (standby flag)
+      * to skip firmware image verification. The SBF flag remains set when the application is entered
+      * after a wake-up from standby mode. This allows the application to handle its own software
+      * context restoration. To maintain a secure execution environment, the user application must
+      * clear the SBF flag after it is processed.
+      *
+      * In this example, the SBF flag is simply cleared without any processing.
+      */
+    HAL_PWR_CleanPreviousSystemPowerMode();
+
+    /* MCU Configuration--------------------------------------------------------*/
+    HAL_RCC_TZSC1_EnableClock();
+    /* Configure SAES as Secure when application isolation is disabled */
+    STM32_CLEAR_BIT(GTZC1_TZSC1_PERIPH_S->SECCFGR[2], GTZC_CFGR3_SAES_Msk);
+      
+    if (mx_system_init(0) != SYSTEM_OK)
+    {
+      return (-1);
+    }
+    
+    /* Initialize basic_stdio separately, but after system init. */
+    mx_basic_stdio_init();
+    
+    printf("App start from normal full reset\r\n");
+
+    /* start the timer for led toggle if the system is started from oemirot */
+    if (appli_led_timer_init() != SYSTEM_OK)
+    {
+      printf("LED timer init failed\r\n");
+      return (-1);
+    }
+  }
+#else
   /**
     * When OEMIROT_FAST_WAKE_UP is enabled, the OEMiRoT relies on the hardware SBF (standby flag)
     * to skip firmware image verification. The SBF flag remains set when the application is entered
@@ -129,14 +245,11 @@ int main(void)
     */
   HAL_PWR_CleanPreviousSystemPowerMode();
 
-  /* Set example to const : this const changes in binary without rebuild */
-  pUserAppId = (uint8_t *)&UserAppId;
-
   /* MCU Configuration--------------------------------------------------------*/
   HAL_RCC_TZSC1_EnableClock();
   /* Configure SAES as Secure when application isolation is disabled */
   STM32_CLEAR_BIT(GTZC1_TZSC1_PERIPH_S->SECCFGR[2], GTZC_CFGR3_SAES_Msk);
-
+  
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
   if (mx_system_init() != SYSTEM_OK)
   {
@@ -151,7 +264,19 @@ int main(void)
     printf("LED timer init failed\r\n");
     return (-1);
   }
-
+#endif
+  uint32_t bank_swap = LL_FLASH_OB_GetSwapBank(FLASH);
+  
+  printf("Flash bank swap ob state: %s\r\n", (bank_swap == LL_FLASH_OB_BANK_SWAPPED) ?
+                        "OB BANK SWAPPED" : "OB BANK NOT SWAPPED");
+  HAL_RCC_SBS_EnableClock();
+  printf("SBS FB_MODE: %x\r\n", SBS->FBMODER);
+  printf("VTOR: %08x\r\n", SCB->VTOR);
+  printf("MSP: %08x\r\n", __get_MSP());
+  printf("PSP: %08x\r\n", __get_PSP());
+  printf("MSPLIM: %08x\r\n", __get_MSPLIM());
+  printf("PSPLIM: %08x\r\n", __get_PSPLIM());
+  
   /* Initialize Flash */
   if (FLASH_PRIMARY_DEV_NAME.Initialize(NULL) != ARM_DRIVER_OK)
   {
