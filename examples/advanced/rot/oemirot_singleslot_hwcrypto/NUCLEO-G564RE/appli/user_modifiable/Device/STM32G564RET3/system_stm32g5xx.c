@@ -59,6 +59,9 @@
 
 #include "stm32g5xx.h"
 #include <math.h>
+#if defined(APP_LIVE_UPDATE)
+#include "preserved.h"
+#endif
 
 /**
   * @}
@@ -136,6 +139,9 @@ const uint8_t  APBPrescTable[8] =  {0U, 0U, 0U, 0U, 1U, 2U, 3U, 4U};
 
 void SystemInit(void)
 {
+#if defined(APP_LIVE_UPDATE)
+  if (Switched == 1U) return;
+#endif
   /* FPU settings ------------------------------------------------------------*/
 #if (__FPU_PRESENT == 1) && (__FPU_USED == 1)
   SCB_EnableFPU();

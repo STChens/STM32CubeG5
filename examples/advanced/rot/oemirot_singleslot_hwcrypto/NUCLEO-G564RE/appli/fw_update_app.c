@@ -422,6 +422,37 @@ static void FW_UPDATE_Request_BankSwitch(void)
 }
 #endif
 
+hal_status_t FW_UPDATE_InitValidationServices(void)
+{
+  FIH_DECLARE(fih_rc, FIH_FAILURE);
+
+  FIH_CALL(boot_nv_security_counter_init, fih_rc);
+  if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS))
+  {
+    printf("  -- Failed to initialize the anti-rollback counter\r\n\n");
+    return HAL_ERROR;
+  }
+
+  if (boot_hash_ref_load() != 0)
+  {
+    printf("  -- Failed to load hash references from shared RAM\r\n\n");
+    return HAL_ERROR;
+  }
+
+  /* Initialise the mbedtls static memory allocator so that mbedtls allocates
+   * memory from the provided static buffer instead of from the heap.
+   */
+  mbedtls_memory_buffer_alloc_init(mbedtls_mem_buf, ROT_MBEDTLS_MEM_BUF_LEN);
+
+  if (psa_crypto_init() != PSA_SUCCESS)
+  {
+    printf("  -- Failed to initialize PSA Crypto\r\n\n");
+    return HAL_ERROR;
+  }
+
+  return HAL_OK;
+}
+
 /**
   * @brief  Validate the firmware in the other bank using MCUboot validation.
   * @param  None
@@ -461,30 +492,6 @@ static hal_status_t FW_UPDATE_ValidateBankImage(void)
       /*|| IS_ENCRYPTED(&image_hdr)*/)
   {
     printf("  -- Firmware header is invalid or not bank-switchable\r\n\n");
-    return HAL_ERROR;
-  }
-
-  FIH_CALL(boot_nv_security_counter_init, fih_rc);
-  if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS))
-  {
-    printf("  -- Failed to initialize the anti-rollback counter\r\n\n");
-    return HAL_ERROR;
-  }
-
-  if (boot_hash_ref_load() != 0)
-  {
-    printf("  -- Failed to load hash references from shared RAM\r\n\n");
-    return HAL_ERROR;
-  }
-
-  /* Initialise the mbedtls static memory allocator so that mbedtls allocates
-   * memory from the provided static buffer instead of from the heap.
-   */
-  mbedtls_memory_buffer_alloc_init(mbedtls_mem_buf, ROT_MBEDTLS_MEM_BUF_LEN);
-
-  if (psa_crypto_init() != PSA_SUCCESS)
-  {
-    printf("  -- Failed to initialize PSA Crypto\r\n\n");
     return HAL_ERROR;
   }
 

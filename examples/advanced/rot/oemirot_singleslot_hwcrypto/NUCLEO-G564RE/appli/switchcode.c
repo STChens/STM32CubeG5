@@ -12,7 +12,7 @@
 #define OTHER_FLASH_BANK_OFFSET 0x00040000U
 #define BANK_SWAP_OB_TIMEOUT_MS 1000U
 
-#define SWITCH_COPY_DEBUG // comment out to avoid print for swtich copy debug
+// #define SWITCH_COPY_DEBUG /* comment out to avoid print for swtich copy debug */
 #if defined SWITCH_COPY_DEBUG
 #include "stdio.h"
 #endif
@@ -239,10 +239,19 @@ hal_status_t SwitchEntry(void)
   }
 
   SCB->VTOR = SwitchVectors;
-  LL_SBS_FLASH_SetBankSwapMode(sbs_fb_mode == 0xB4U ? 0xC3U : 0xB4U);
+  LL_SBS_FLASH_SetBankSwapMode(sbs_fb_mode == 0xB4U ? 0xC3U : 0xB4U);  
+  
+  /* No need to set MSP if we jump to reset handler */
+  //SwitchVectors = switch_signature[4];
+  //__set_MSP(*(uint32_t*)SwitchVectors);
+  
   __DSB();
   __ISB();
-
+  
+  SwitchVectors = switch_signature[4];
+  entry = (void (*)(void))(*(uint32_t*)(SwitchVectors+4)); /* This is to jump to reset handler */
+  
+  //entry = (void (*)(void))((uintptr_t)Signature[7]); /* This is to jump to prog start*/
   entry();
 
   //__enable_irq();

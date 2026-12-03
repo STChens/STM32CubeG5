@@ -151,32 +151,17 @@ int main(void)
 {
   /* Set example to const : this const changes in binary without rebuild */
   pUserAppId = (uint8_t *)&UserAppId;
-  
+
 #if defined(APP_LIVE_UPDATE)
-  extern uint32_t __INITIAL_SP;
-  extern uint32_t __STACK_LIMIT;
-#if defined (__ARM_FEATURE_CMSE) && (__ARM_FEATURE_CMSE == 3U)
-  extern uint64_t __STACK_SEAL;
-#endif /* __ARM_FEATURE_CMSE */
 
   if (Switched == 1U)
   {
-    __set_PSP((uint32_t)(&__INITIAL_SP));
-    __set_MSP((uint32_t)(&__INITIAL_SP));
-
-    __set_MSPLIM((uint32_t)(&__STACK_LIMIT));
-    __set_PSPLIM((uint32_t)(&__STACK_LIMIT));
-  
-#if defined (__ARM_FEATURE_CMSE) && (__ARM_FEATURE_CMSE == 3U)
-    __TZ_set_STACKSEAL_S((uint32_t *)(&__STACK_SEAL));
-#endif /* __ARM_FEATURE_CMSE */
-  
     if (HAL_FLASH_ITF_EnablePrefetch(HAL_FLASH) != HAL_OK)
     {
       __enable_irq();
       return (-1);
     }
-    STM32_SET_BIT(ICACHE->CR, ICACHE_CR_EN);
+    //STM32_SET_BIT(ICACHE->CR, ICACHE_CR_EN);
     SystemCoreClockUpdate();
     __enable_irq();
     if (mx_system_init(Switched) != SYSTEM_OK)
@@ -317,6 +302,12 @@ int main(void)
     printf("Driver External Flash Init : Failed");
   }
 #endif /* FLASH_PRIMARY_DEV_NAME != FLASH_SECONDARY_DEV_NAME */
+#if defined MCUBOOT_PRIMARY_ONLY
+  if (FW_UPDATE_InitValidationServices() != HAL_OK)
+  {
+    return -1;
+  }
+#endif
 
   printf("\r\n===========================================================");
   printf("\r\n=          (C) COPYRIGHT 2026 STMicroelectronics          =");

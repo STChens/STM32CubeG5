@@ -27,8 +27,10 @@ extern "C" {
 /* Includes ------------------------------------------------------------------*/
 #include "stdint.h"
 #include "appli_flash_layout.h"
+#include "mx_hal_def.h"
 
 void FW_UPDATE_Run(void);
+hal_status_t FW_UPDATE_InitValidationServices(void);
 
 typedef struct
 {
@@ -68,4 +70,3 @@ typedef enum
 #endif
 
 #endif /* FW_UPDATE_APP_H */
-
