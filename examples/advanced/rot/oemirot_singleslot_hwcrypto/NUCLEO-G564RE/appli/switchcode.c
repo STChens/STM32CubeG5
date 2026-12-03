@@ -241,14 +241,13 @@ hal_status_t SwitchEntry(void)
   SCB->VTOR = SwitchVectors;
   LL_SBS_FLASH_SetBankSwapMode(sbs_fb_mode == 0xB4U ? 0xC3U : 0xB4U);  
   
-  /* No need to set MSP if we jump to reset handler */
-  //SwitchVectors = switch_signature[4];
-  //__set_MSP(*(uint32_t*)SwitchVectors);
+  SwitchVectors = (uint32_t)Signature[4];
+  __set_MSP(*(uint32_t*)SwitchVectors);
   
   __DSB();
   __ISB();
   
-  SwitchVectors = switch_signature[4];
+  SwitchVectors = (uint32_t)Signature[4];
   entry = (void (*)(void))(*(uint32_t*)(SwitchVectors+4)); /* This is to jump to reset handler */
   
   //entry = (void (*)(void))((uintptr_t)Signature[7]); /* This is to jump to prog start*/
